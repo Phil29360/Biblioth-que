@@ -164,10 +164,25 @@ def titres_pretees():
 # Export imprimable
 # --------------------------------------------------------------------------
 def texte_pdf(ligne):
+    ligne = ligne.replace("\u2014", "-").replace("\u2013", "-")
     return ligne.encode("latin-1", "replace").decode("latin-1")
 
 
-def generer_pdf(livres, titre_document):
+def grouper_livres(livres, grouper_par):
+    groupes = {}
+    cle_groupe = "Catégorie" if grouper_par == "genre" else "Auteur"
+    for livre in livres:
+        groupes.setdefault(livre[cle_groupe], []).append(livre)
+    return groupes
+
+
+def ligne_groupee(livre, grouper_par):
+    if grouper_par == "auteur":
+        return f"   {livre['Titre']} ({livre['Catégorie']})"
+    return f"   {livre['Auteur']} — {livre['Titre']}"
+
+
+def generer_pdf(livres, titre_document, grouper_par="genre"):
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
@@ -180,33 +195,28 @@ def generer_pdf(livres, titre_document):
     )
     pdf.ln(4)
 
-    par_genre = {}
-    for livre in livres:
-        par_genre.setdefault(livre["Catégorie"], []).append(livre)
-
-    for genre in sorted(par_genre):
+    groupes = grouper_livres(livres, grouper_par)
+    for groupe in sorted(groupes, key=str.lower):
         pdf.set_font("Helvetica", "B", 13)
-        pdf.cell(0, 8, texte_pdf(genre), ln=True)
+        pdf.cell(0, 8, texte_pdf(groupe), ln=True)
         pdf.set_font("Helvetica", "", 11)
-        for livre in tri_livres(par_genre[genre]):
+        for livre in tri_livres(groupes[groupe]):
             pdf.set_x(10)
-            pdf.multi_cell(0, 6, texte_pdf(f"   {livre['Auteur']} — {livre['Titre']}"))
+            pdf.multi_cell(0, 6, texte_pdf(ligne_groupee(livre, grouper_par)))
         pdf.ln(2)
     return bytes(pdf.output())
 
 
-def generer_html(livres, titre_document):
-    par_genre = {}
-    for livre in livres:
-        par_genre.setdefault(livre["Catégorie"], []).append(livre)
+def generer_html(livres, titre_document, grouper_par="genre"):
+    groupes = grouper_livres(livres, grouper_par)
 
     sections = []
-    for genre in sorted(par_genre):
+    for groupe in sorted(groupes, key=str.lower):
         lignes = "".join(
-            f"<li>{livre['Auteur']} — <strong>{livre['Titre']}</strong></li>"
-            for livre in tri_livres(par_genre[genre])
+            f"<li>{ligne_groupee(livre, grouper_par).strip()}</li>"
+            for livre in tri_livres(groupes[groupe])
         )
-        sections.append(f"<h2>{genre}</h2><ul>{lignes}</ul>")
+        sections.append(f"<h2>{groupe}</h2><ul>{lignes}</ul>")
 
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
@@ -594,6 +604,10 @@ def page_export():
     titre_document = "Ma Bibliothèque"
     if portee == "Certains auteurs":
         selection = st.multiselect("Auteurs", auteurs_connus())
+        st.caption(
+            "💡 Pratique à emporter en librairie : la liste montre ce que vous "
+            "possédez déjà de ces auteurs, pour éviter les doublons."
+        )
         if selection:
             livres = [l for l in livres if l["Auteur"] in selection]
             titre_document = "Ma Bibliothèque — " + ", ".join(selection)
@@ -607,19 +621,23 @@ def page_export():
         st.info("Aucun livre dans la sélection.")
         return
 
+    grouper_par = st.radio(
+        "Regrouper par",
+        ["genre", "auteur"],
+        horizontal=True,
+    )
+
     st.caption(f"{len(livres)} livre(s) dans la sélection.")
 
-    par_genre = {}
-    for livre in livres:
-        par_genre.setdefault(livre["Catégorie"], []).append(livre)
-    for genre in sorted(par_genre):
-        with st.expander(f"{genre} ({len(par_genre[genre])})"):
-            for livre in tri_livres(par_genre[genre]):
-                st.markdown(f"{livre['Auteur']} — **{livre['Titre']}**")
+    groupes = grouper_livres(livres, grouper_par)
+    for groupe in sorted(groupes, key=str.lower):
+        with st.expander(f"{groupe} ({len(groupes[groupe])})"):
+            for livre in tri_livres(groupes[groupe]):
+                st.markdown(ligne_groupee(livre, grouper_par).strip())
 
     col1, col2 = st.columns(2)
     if FPDF_DISPONIBLE:
-        pdf = generer_pdf(livres, titre_document)
+        pdf = generer_pdf(livres, titre_document, grouper_par)
         col1.download_button(
             "📄 Télécharger en PDF", pdf,
             f"{titre_document.lower().replace(' ', '_')}_{AUJOURDHUI}.pdf",
@@ -627,7 +645,7 @@ def page_export():
         )
     else:
         col1.caption("Installez fpdf2 pour l'export PDF : pip install fpdf2")
-    html = generer_html(livres, titre_document)
+    html = generer_html(livres, titre_document, grouper_par)
     col2.download_button(
         "🌐 Télécharger en HTML (imprimable)", html,
         f"bibliotheque_{AUJOURDHUI}.html", "text/html",
