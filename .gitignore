@@ -1,0 +1,5 @@
+# Données personnelles de la bibliothèque (ne pas publier)
+/*.json
+!requirements.txt
+sauvegardes/
+__pycache__/
