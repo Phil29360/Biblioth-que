@@ -16,6 +16,14 @@ streamlit run app.py
 
 L'application s'ouvre dans votre navigateur (http://localhost:8501).
 
+## Raccourci avec icône (Windows)
+
+Après avoir téléchargé `icone.ico` et `Creer_raccourci.bat` à côté de
+`app.py`, double-cliquez sur **Creer_raccourci.bat** : un raccourci
+« Ma Bibliotheque » avec l'icône livre ouvert est créé sur le bureau.
+Il suffit ensuite de double-cliquer sur ce raccourci pour lancer
+l'application.
+
 ## Fonctionnement
 
 - **📚 Bibliothèque** : tous vos livres lus, classés par genre. Recherche,
